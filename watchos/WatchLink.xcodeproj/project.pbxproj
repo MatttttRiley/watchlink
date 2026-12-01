@@ -85,7 +85,7 @@
 			name = WatchLink;
 			productName = WatchLink;
 			productReference = 0A100000000000000000000F /* WatchLink.app */;
-			productType = "com.apple.product-type.application.watchapp2";
+			productType = "com.apple.product-type.application";
 		};
 	/* End PBXNativeTarget section */
 
@@ -269,6 +269,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.philbert.watchlink.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = watchos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -293,6 +294,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.philbert.watchlink.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = watchos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
