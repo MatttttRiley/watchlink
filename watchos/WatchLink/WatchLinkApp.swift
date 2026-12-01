@@ -1,173 +1,84 @@
 import SwiftUI
 import WatchKit
-import CoreImage
 
+/// Root app: shows the link screen until the phone links, then the
+/// notifications list. Also shows the full-screen call banner when a call
+/// arrives, and the find-device ringing screen while the phone is ringing.
 @main
 struct WatchLinkApp: App {
-    @StateObject private var peripheral = WatchPeripheral()
+    @StateObject private var peripheral = BLEPeripheral.shared
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
-                if peripheral.isLinked {
-                    MainView(peripheral: peripheral)
-                } else {
-                    LinkView(peripheral: peripheral)
-                }
-            }
+            ContentView()
+                .environmentObject(peripheral)
         }
     }
 }
 
-struct MainView: View {
-    @ObservedObject var peripheral: WatchPeripheral
-    @State private var selected: WatchNotification?
+struct ContentView: View {
+    @EnvironmentObject var peripheral: BLEPeripheral
 
     var body: some View {
-        List {
-            Section {
-                HStack {
-                    Circle()
-                        .fill(peripheral.helloDone ? Color.green : Color.gray)
-                        .frame(width: 8, height: 8)
-                    Text(peripheral.helloDone ? "Connected"
-                         : (peripheral.isConnected ? "Paired — hello pending" : "Waiting for phone"))
-                    Spacer()
-                    if let phone = peripheral.linkedPhoneName {
-                        Text(phone).foregroundStyle(.secondary)
-                    }
-                }
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text("Steps").font(.caption).foregroundStyle(.secondary)
-                        Text("\(peripheral.todaySteps ?? 0)").font(.title3)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text("Heart rate").font(.caption).foregroundStyle(.secondary)
-                        Text(peripheral.latestHeartRate.map { "\($0) bpm" } ?? "—").font(.title3)
-                    }
-                }
-            }
-            Section("Notifications") {
-                if peripheral.notifications.isEmpty {
-                    Text("No notifications yet").foregroundStyle(.secondary)
-                }
-                ForEach(peripheral.notifications) { note in
-                    Button { selected = note } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(note.name).font(.caption).foregroundStyle(.secondary)
-                            Text(note.title).font(.headline).lineLimit(1)
-                            Text(note.body).font(.body).lineLimit(2)
-                        }
-                    }
-                }
-            }
-            Section {
-                Button("Find my phone") { peripheral.sendFindPhone() }
-                Button("Sync health") { peripheral.sendHealthSnapshot() }
-                Button("Unlink phone", role: .destructive) { peripheral.unlink() }
+        Group {
+            if peripheral.linked {
+                NotificationsView()
+            } else {
+                LinkView()
             }
         }
-        .navigationTitle("WatchLink")
-        .navigationDestination(item: $selected) { note in
-            NotificationDetailView(peripheral: peripheral, notification: note)
-        }
-        .onAppear { peripheral.fetchHealthSnapshot() }
         .fullScreenCover(item: $peripheral.incomingCall) { call in
-            CallBannerView(peripheral: peripheral, call: call)
+            CallBannerView(call: call)
+        }
+        .fullScreenCover(isPresented: $peripheral.findRinging) {
+            FindRingingView()
         }
     }
 }
 
-struct NotificationDetailView: View {
-    @ObservedObject var peripheral: WatchPeripheral
-    let notification: WatchNotification
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(notification.name).font(.caption).foregroundStyle(.secondary)
-                Text(notification.title).font(.headline)
-                Text(notification.body).font(.body)
-                Text(notification.date, style: .time).font(.caption).foregroundStyle(.secondary)
-                Button("Reply") { presentReply() }
-                Button("Dismiss") {
-                    peripheral.dismissNotification(notification)
-                    dismiss()
-                }
-            }
-        }
-        .navigationTitle("Message")
-    }
-
-    private func presentReply() {
-        WKExtension.shared().visibleInterfaceController?.presentTextInputController(
-            withSuggestions: ["On my way", "OK", "Can't talk now", "Call me"],
-            allowedInputMode: .plain
-        ) { results in
-            if let text = (results as? [String])?.first, !text.isEmpty {
-                peripheral.sendReply(to: notification, body: text)
-            }
-        }
-    }
-}
-
-struct CallBannerView: View {
-    @ObservedObject var peripheral: WatchPeripheral
-    let call: WatchNotification
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("Incoming call").font(.caption).foregroundStyle(.secondary)
-            Text(call.title).font(.title2)
-            Text(call.body).font(.body).lineLimit(2)
-            Button("Answer") {
-                peripheral.sendCallAnswer(call)
-                peripheral.incomingCall = nil
-            }
-            .buttonStyle(.borderedProminent)
-            Button("Decline", role: .destructive) {
-                peripheral.sendCallDecline(call)
-                peripheral.incomingCall = nil
-            }
-        }
-        .padding()
-    }
-}
+// MARK: - Link screen
 
 struct LinkView: View {
-    @ObservedObject var peripheral: WatchPeripheral
+    @EnvironmentObject var peripheral: BLEPeripheral
     @State private var now = Date()
-    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                Text("Link your Android phone").font(.headline)
+            VStack(alignment: .center, spacing: 12) {
+                Text("WatchLink")
+                    .font(.headline)
+                Text("Link your phone")
+                    .font(.title3).bold()
+
+                Button("Start linking") {
+                    peripheral.startLinkWindow()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(peripheral.linkWindow != nil)
+
                 if let window = peripheral.linkWindow {
-                    if let image = qrImage(for: peripheral.linkQRPayload(window: window)) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .interpolation(.none)
-                            .scaledToFit()
-                            .frame(width: 140, height: 140)
-                    }
+                    // No QR image in v1: CoreImage (CIQRCodeGenerator) is not
+                    // available on watchOS, so the link screen shows the
+                    // manual code instead. The Android app accepts the manual
+                    // code (see PROTOCOL.md); a QR needs a pure-Swift encoder.
                     Text(window.manualCode)
-                        .font(.system(.body, design: .monospaced))
+                        .font(.system(.title3, design: .monospaced))
+                        .multilineTextAlignment(.center)
                     Text("Code expires in \(max(0, Int(window.expiry.timeIntervalSince(now))))s")
                         .font(.caption).foregroundStyle(.secondary)
-                    Text("Scan the QR in WatchLink on your phone, or type the code. Then check the 6-digit fingerprint matches.")
+                    Text("Type this code in WatchLink on your Android phone, then check the 6-digit fingerprint matches.")
                         .font(.caption).foregroundStyle(.secondary)
                     if let fp = peripheral.linkFingerprint {
                         Text("Fingerprint: \(fp)").font(.headline)
                     }
                 } else {
-                    Text("Open a link window, then scan the QR code with the WatchLink app on your Android phone.")
+                    Text("Tap Start linking, then enter the code on your Android phone.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button("Show link code") { peripheral.openLinkWindow() }
-                        .buttonStyle(.borderedProminent)
+                }
+
+                if let error = peripheral.linkError {
+                    Text(error).font(.caption).foregroundStyle(.red)
                 }
             }
             .padding()
@@ -175,17 +86,160 @@ struct LinkView: View {
         .onReceive(timer) { now = $0 }
         .navigationTitle("WatchLink")
     }
+}
 
-    private func qrImage(for string: String) -> UIImage? {
-        guard let data = string.data(using: .utf8),
-              let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
-        filter.setValue(data, forKey: "inputMessage")
-        filter.setValue("M", forKey: "inputCorrectionLevel")
-        guard let output = filter.outputImage else { return nil }
-        let scale = 200 / output.extent.width
-        let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
+// MARK: - Notifications list
+
+struct NotificationsView: View {
+    @EnvironmentObject var peripheral: BLEPeripheral
+
+    var body: some View {
+        List {
+            HStack {
+                Circle()
+                    .fill(peripheral.connected ? Color.green : Color.red)
+                    .frame(width: 10, height: 10)
+                Text(peripheral.connected ? "Connected" : "Disconnected")
+                    .font(.caption)
+                Spacer()
+                NavigationLink("Health") { HealthGlanceView() }
+            }
+
+            if peripheral.notifications.isEmpty {
+                Text("No notifications yet.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(peripheral.notifications) { note in
+                    NavigationLink {
+                        NotificationDetailView(note: note)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(note.title).font(.headline).lineLimit(1)
+                            Text(note.body).font(.caption).lineLimit(2)
+                            Text(note.receivedAt, style: .time)
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            Button("Find my phone") {
+                peripheral.sendFindPhone()
+            }
+            .buttonStyle(.bordered)
+        }
+        .navigationTitle("Notifications")
+    }
+}
+
+// MARK: - Notification detail (reply / dismiss)
+
+struct NotificationDetailView: View {
+    @EnvironmentObject var peripheral: BLEPeripheral
+    let note: StoredNotification
+    @State private var replySent = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(note.title).font(.headline)
+                Text(note.body).font(.body)
+                Text(note.receivedAt, style: .time)
+                    .font(.caption2).foregroundStyle(.secondary)
+
+                if note.replyable {
+                    Button(replySent ? "Reply sent" : "Reply") {
+                        WKExtension.shared().visibleInterfaceController?
+                            .presentTextInputController(
+                                withSuggestions: ["On my way", "OK", "Can't talk now"],
+                                allowedInputMode: .plain
+                            ) { results in
+                                guard let text = results?.first as? String else { return }
+                                peripheral.sendReply(to: note, text: text)
+                                replySent = true
+                            }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(replySent)
+                }
+
+                Button("Dismiss on watch") {
+                    peripheral.dismissNotification(note)
+                    dismiss()
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding()
+        }
+        .navigationTitle("Notification")
+    }
+}
+
+// MARK: - Incoming call banner
+
+struct CallBannerView: View {
+    @EnvironmentObject var peripheral: BLEPeripheral
+    let call: IncomingCall
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Incoming call").font(.headline)
+            Text(call.caller).font(.title2).bold().multilineTextAlignment(.center)
+            Text("Audio stays on your phone.").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 20) {
+                Button("Decline") {
+                    peripheral.declineCall(call)
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+                Button("Answer") {
+                    peripheral.answerCall(call)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+            }
+        }
+        .padding()
+    }
+}
+
+// MARK: - Find-device ringing
+
+struct FindRingingView: View {
+    @EnvironmentObject var peripheral: BLEPeripheral
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Your phone is looking for this watch")
+                .font(.headline).multilineTextAlignment(.center)
+            Button("Stop ringing") {
+                peripheral.stopFindRinging()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding()
+    }
+}
+
+// MARK: - Health glance
+
+struct HealthGlanceView: View {
+    @EnvironmentObject var peripheral: BLEPeripheral
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Today").font(.headline)
+            Text("Steps: \(peripheral.todaySteps)").font(.title3)
+            if let hr = peripheral.latestHeartRate {
+                Text("Heart rate: \(Int(hr)) bpm").font(.title3)
+            } else {
+                Text("Heart rate: —").font(.title3)
+            }
+            Text("Synced to your phone when connected.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding()
+        .onAppear { peripheral.refreshHealthGlance() }
     }
 }
