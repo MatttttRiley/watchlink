@@ -151,6 +151,33 @@ passes `ONLY_ACTIVE_ARCH=NO` explicitly — the same Release-on-CI pattern
 the Movi iOS workflow uses. The artifact path moves to
 `Release-watchos/`. A Release build also matches what would be sideloaded.
 
+## CI run 3 — same error in Release (Dec 1, 10:31 MST)
+
+Run https://github.com/MatttttRiley/watchlink/actions/runs/46704224062
+(28s) failed the same way, exit 65. The log shows the fix WAS in effect
+(`-configuration Release ONLY_ACTIVE_ARCH=NO`) but the build system still
+created one copy task per arch instead of a lipo task:
+
+```text
+1) ... copy command from '.../Release-watchos-arm64_32/.../Objects-normal/arm64_32/WatchLink'
+   to '.../Release-watchos/WatchLink.app/WatchLink'
+2) ... copy command from '.../Release-watchos-arm64/.../Objects-normal/arm64/WatchLink'
+   to '.../Release-watchos/WatchLink.app/WatchLink'
+```
+
+So `ONLY_ACTIVE_ARCH` was not the trigger — this hand-written project
+does not get Xcode's universal-binary (lipo) aggregation step for the two
+watch archs, and there is no Xcode here to find out which project detail
+controls that. No watchOS target exists in any of Matt's other local
+Xcode projects to diff against. Fix applied instead: the workflow now pins
+`ARCHS=arm64`, building one architecture only. One arch means one copy
+task and no conflict. Trade-off, stated plainly: the CI .app runs on
+arm64 watches (Series 7 and later) and NOT on arm64_32 watches (Series
+4/5/6, SE 1st gen). The project file itself is unchanged — it still lists
+both archs for a local Xcode build — only the CI invocation is pinned.
+Revisiting multi-arch needs a real Mac/Xcode to generate a canonical
+project and compare.
+
 ## Not verified (needs a real watch + real phone)
 
 Same list as README.md: live advertising + GATT connect, QR scan + ECDH +
