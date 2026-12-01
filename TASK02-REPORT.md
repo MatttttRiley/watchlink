@@ -129,6 +129,28 @@ it started immediately, so the earlier "$0.00 / $0.00 spent, 100% Usage
 blocked" budget line does not block Actions runs. No artifact was produced;
 re-run pending after the fixed project file is uploaded.
 
+## CI run 2 — failed on a duplicate-output conflict (Dec 1, 09:55 MST)
+
+Run https://github.com/MatttttRiley/watchlink/actions/runs/46697003420
+(10m 22s total, mostly queued on macOS arm64 capacity; the job itself ran
+15s) failed at "Build watchOS app (unsigned)", exit 65:
+
+```text
+error: Multiple commands produce '.../Debug-watchos/WatchLink.app/WatchLink'
+note: ... CopyAndPreserveArchs .../WatchLink.app/WatchLink
+warning: duplicate output file '.../WatchLink.app/WatchLink' on task:
+  CreateUniversalBinary .../WatchLink.app/WatchLink normal arm64 arm64_32
+```
+
+The project parsed fine this time. The conflict is a watchOS multi-arch
+issue: the generic watchOS destination builds both arm64 and arm64_32, and
+the Debug configuration's `ONLY_ACTIVE_ARCH=YES` also creates a
+single-arch copy task claiming the same output. Fix: the workflow now
+builds the Release configuration (which has no `ONLY_ACTIVE_ARCH` set) and
+passes `ONLY_ACTIVE_ARCH=NO` explicitly — the same Release-on-CI pattern
+the Movi iOS workflow uses. The artifact path moves to
+`Release-watchos/`. A Release build also matches what would be sideloaded.
+
 ## Not verified (needs a real watch + real phone)
 
 Same list as README.md: live advertising + GATT connect, QR scan + ECDH +
