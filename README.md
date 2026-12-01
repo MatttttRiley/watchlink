@@ -70,7 +70,7 @@ The connection service stays in the foreground while a watch is linked so the ph
 `watchos/` is a Swift/SwiftUI watchOS app (bundle id
 `com.philbert.watchlink.watchapp`, deployment target watchOS 10.0). It is the
 BLE peripheral side of the protocol: it advertises the WatchLink service,
-shows the link QR + `WL1-` code, receives notifications, shows a call banner,
+shows the link `WL1-` code (no QR image in v1 — CoreImage is not available on watchOS), receives notifications, shows a call banner,
 rings on find-device, and shows a steps / heart-rate glance. See
 TASK02-REPORT.md for what it implements and what it deliberately does not.
 
