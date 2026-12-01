@@ -113,6 +113,22 @@ was checked instead:
   hand-written .xcodeproj and is fixed by iterating on the runner log, not
   by assuming the project is correct.
 
+## CI run 1 — failed on a project parse error (Dec 1, 09:43 MST)
+
+Run https://github.com/MatttttRiley/watchlink/actions/runs/46694689162
+failed in 22 seconds at the "List project targets" step (`xcodebuild -list`,
+exit 74): "The project 'WatchLink' is damaged and cannot be opened due to
+a parse error." Cause found by parsing the file with an OpenStep-plist
+validator: the generated `LD_RUNPATH_SEARCH_PATHS` value already ended in
+`);` and the generator appended a second `;`, producing `);;` on one line
+in both the Debug and Release target configurations. Fixed in
+`gen_project.py` (the value no longer carries its own trailing semicolon)
+and the regenerated `project.pbxproj` now parses cleanly (top-level dict,
+28 objects, no undefined references). The run was NOT blocked by billing —
+it started immediately, so the earlier "$0.00 / $0.00 spent, 100% Usage
+blocked" budget line does not block Actions runs. No artifact was produced;
+re-run pending after the fixed project file is uploaded.
+
 ## Not verified (needs a real watch + real phone)
 
 Same list as README.md: live advertising + GATT connect, QR scan + ECDH +
