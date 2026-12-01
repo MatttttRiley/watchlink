@@ -178,6 +178,32 @@ both archs for a local Xcode build — only the CI invocation is pinned.
 Revisiting multi-arch needs a real Mac/Xcode to generate a canonical
 project and compare.
 
+## CI run 4 — ARCHS pin did not fix it (Dec 1, 10:41 MST)
+
+Run https://github.com/MatttttRiley/watchlink/actions/runs/46706065815
+(5m 26s total; the job itself ran 20s) failed the same way, exit 65.
+The log proves `ARCHS=arm64` WAS applied, yet the error persisted — and
+its shape changed: with a single architecture the two producers are a
+`CopyAndPreserveArchs` copy task and the target's own link command, both
+writing `WatchLink.app/WatchLink`. So the conflict was never about the
+number of architectures. The next fix is in the Xcode project itself.
+(No Swift compile error appeared — the build fails at the duplicate-output
+check before compiling app code.)
+
+## Root cause found — wrong product type (Dec 1, after run 4)
+
+Diffed against a real Xcode 26-generated SwiftUI watchOS app
+(grapeot/SecondMindWatchPhoneAppEarlyAccess, `SecondMindWatch Watch App`
+target): its product type is the plain
+`com.apple.product-type.application`, and its target configs set
+`SKIP_INSTALL = YES`. This project used
+`com.apple.product-type.application.watchapp2` (the old WatchKit-app
+packaging flow, which adds the extra executable-copy step) and did not set
+`SKIP_INSTALL`. Both fixed in `gen_project.py` and the regenerated
+`project.pbxproj` parses cleanly. The workflow keeps `ARCHS=arm64` for
+this run to change one variable at a time; restoring the arm64_32 slice
+(multi-arch) is a follow-up once the build is green.
+
 ## Not verified (needs a real watch + real phone)
 
 Same list as README.md: live advertising + GATT connect, QR scan + ECDH +
