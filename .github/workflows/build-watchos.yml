@@ -23,17 +23,19 @@ jobs:
             -scheme WatchLink \
             -destination 'generic/platform=watchOS' \
             -derivedDataPath build \
+            -configuration Release \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             build
 
       - name: Check the .app bundle exists
         run: |
-          test -d build/Build/Products/Debug-watchos/WatchLink.app
-          ls -la build/Build/Products/Debug-watchos/WatchLink.app
-          du -sh build/Build/Products/Debug-watchos/WatchLink.app
+          test -d build/Build/Products/Release-watchos/WatchLink.app
+          ls -la build/Build/Products/Release-watchos/WatchLink.app
+          du -sh build/Build/Products/Release-watchos/WatchLink.app
 
       - name: Upload app artifact
         uses: actions/upload-artifact@v4
         with:
           name: WatchLink-watchOS
-          path: build/Build/Products/Debug-watchos/WatchLink.app
+          path: build/Build/Products/Release-watchos/WatchLink.app
