@@ -204,6 +204,27 @@ packaging flow, which adds the extra executable-copy step) and did not set
 this run to change one variable at a time; restoring the arm64_32 slice
 (multi-arch) is a follow-up once the build is green.
 
+## CI run 5 — duplicate-output error gone, Swift error next (Dec 1, 3:42 PM MST)
+
+Run https://github.com/MatttttRiley/watchlink/actions/runs/46762601452
+(5m 33s total, mostly queued; job 27s) failed at "Build watchOS app
+(unsigned)", exit 65 — but a log search for "Multiple commands produce"
+returned 0 matches: the product-type / SKIP_INSTALL fix worked. The new
+error is a Swift compile error:
+
+```text
+WatchLinkApp.swift:3:8: error: unable to resolve module dependency: 'CoreImage'
+```
+
+CoreImage is not available on watchOS, and the link screen used
+`CIQRCodeGenerator` to draw the QR code. Fix: the QR image is removed
+from the watch UI in v1 — the link screen now shows the `WL1-` manual
+code large, with the fingerprint and expiry countdown. The Android app
+already accepts manual codes, so linking still works; a QR needs a
+pure-Swift encoder (e.g. a vendored Nayuki-style generator) as a later
+task. The QR payload builder (`linkQRPayload`) stays in the code as the
+single source of truth for the payload. README.md updated to match.
+
 ## Not verified (needs a real watch + real phone)
 
 Same list as README.md: live advertising + GATT connect, QR scan + ECDH +
