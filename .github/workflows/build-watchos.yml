@@ -1,0 +1,39 @@
+name: Build WatchLink watchOS
+
+# Manual runs only: a macOS runner costs 10x Linux minutes, so a stray
+# commit must never burn the $12/month included Actions compute allowance.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: List project targets
+        run: xcodebuild -list -project watchos/WatchLink.xcodeproj
+
+      - name: Build watchOS app (unsigned)
+        run: |
+          xcodebuild -project watchos/WatchLink.xcodeproj \
+            -scheme WatchLink \
+            -destination 'generic/platform=watchOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Check the .app bundle exists
+        run: |
+          test -d build/Build/Products/Debug-watchos/WatchLink.app
+          ls -la build/Build/Products/Debug-watchos/WatchLink.app
+          du -sh build/Build/Products/Debug-watchos/WatchLink.app
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WatchLink-watchOS
+          path: build/Build/Products/Debug-watchos/WatchLink.app
